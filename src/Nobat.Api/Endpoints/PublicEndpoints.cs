@@ -46,6 +46,15 @@ public static class PublicEndpoints
             return Results.Json(booked, statusCode: StatusCodes.Status201Created);
         });
 
+        // Patient self-service. Rate-limited like the rest of the public surface; the
+        // (code, phone) pair is the proof of identity, no cookie involved.
+        group.MapPost("/track", async (
+            string slug,
+            TrackLookupRequest request,
+            TrackAppointmentHandler handler,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await handler.HandleAsync(slug, request, cancellationToken)));
+
         return app;
     }
 }

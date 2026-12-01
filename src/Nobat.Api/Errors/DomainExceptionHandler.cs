@@ -63,6 +63,8 @@ public sealed class DomainExceptionHandler : IExceptionHandler
         "service.not_found" => StatusCodes.Status404NotFound,
         "appointment.slot_taken" => StatusCodes.Status409Conflict,
         "appointment.not_found" => StatusCodes.Status404NotFound,
+        "appointment.track_not_found" => StatusCodes.Status404NotFound,
+        "appointment.track_invalid_code" => StatusCodes.Status400BadRequest,
         "appointment.not_cancellable" => StatusCodes.Status409Conflict,
         "appointment.not_reschedulable" => StatusCodes.Status409Conflict,
         "otp.throttled" => StatusCodes.Status429TooManyRequests,

@@ -310,6 +310,12 @@ onMounted(load)
               <p class="ticket__code-label">کد پیگیری</p>
               <p class="ticket__code" dir="ltr">{{ booked.id.slice(0, 8) }}</p>
               <p class="ticket__hint">این کد را نگه دارید. برای تغییر یا لغو، با مطب تماس بگیرید.</p>
+              <RouterLink
+                class="btn btn--primary btn--block"
+                :to="{ name: 'track', params: { slug }, query: { code: booked.id.slice(0, 8) } }"
+              >
+                پیگیری نوبت
+              </RouterLink>
               <button class="btn btn--ghost btn--block" type="button" @click="startOver">
                 گرفتن نوبت دیگر
               </button>
@@ -541,6 +547,9 @@ onMounted(load)
     <footer class="booking__footer">
       <BrandMark :size="18" />
       <span>نوبت — نوبت‌دهی آنلاین مطب</span>
+      <RouterLink class="booking__track-link" :to="{ name: 'track', params: { slug } }">
+        پیگیری نوبت
+      </RouterLink>
     </footer>
   </div>
 </template>
@@ -802,17 +811,24 @@ onMounted(load)
 .days {
   list-style: none;
   margin: 0;
-  padding: 0 0 4px;
+  padding: 0 2px 4px;
   display: flex;
   gap: var(--space-2);
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+/* The rail is swiped, not scrolled with a bar: the arrows and clipping make it obvious. */
+.days::-webkit-scrollbar {
+  display: none;
 }
 
 .day {
   display: grid;
   gap: 1px;
   min-width: 82px;
+  scroll-snap-align: start;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-input);
@@ -1094,10 +1110,17 @@ onMounted(load)
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-5) var(--space-4);
   font-size: 0.76rem;
   color: var(--ink-faint);
+}
+
+.booking__track-link {
+  color: var(--brand);
+  text-decoration: none;
+  border-block-end: 1px dashed currentColor;
+  padding-block-end: 1px;
 }
 
 @media (max-width: 900px) {

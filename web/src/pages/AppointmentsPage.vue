@@ -49,6 +49,8 @@ const error = ref('')
 
 const staff = ref<Staff[]>([])
 const staffFilter = ref('')
+const search = ref('')
+let searchHandle: number | undefined
 
 const cancellingId = ref<string | null>(null)
 const cancelReason = ref('')
@@ -67,6 +69,13 @@ const now = ref(new Date())
 let clockHandle: number | undefined
 
 const bookedCount = computed(() => items.value.filter((item) => item.status === 'Booked').length)
+
+/** While a search is running the list is a slice of the day, so the badge says how many matched. */
+const countLabel = computed(() =>
+  search.value
+    ? `${toPersianDigits(items.value.length)} نتیجه`
+    : `${toPersianDigits(bookedCount.value)} نوبت فعال`,
+)
 const isToday = computed(() => selectedDate.value === today.value)
 
 /** An appointment is "happening now" if Tehran-now sits inside its window. */
@@ -184,10 +193,17 @@ async function load() {
   error.value = ''
 
   try {
-    const query = staffFilter.value ? `&staffId=${staffFilter.value}` : ''
-    const day = await apiFetch<DayResponse>(
-      `/api/appointments?date=${selectedDate.value}${query}`,
-    )
+    const parameters = new URLSearchParams({ date: selectedDate.value })
+
+    if (staffFilter.value) {
+      parameters.set('staffId', staffFilter.value)
+    }
+
+    if (search.value.trim()) {
+      parameters.set('search', search.value.trim())
+    }
+
+    const day = await apiFetch<DayResponse>(`/api/appointments?${parameters.toString()}`)
 
     items.value = day.items
   } catch (problem) {
@@ -196,6 +212,18 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** The search hits the server (name or phone, Persian digits accepted) with a short debounce. */
+function onSearchInput() {
+  if (searchHandle !== undefined) {
+    window.clearTimeout(searchHandle)
+  }
+
+  searchHandle = window.setTimeout(() => {
+    searchHandle = undefined
+    void load()
+  }, 260)
 }
 
 async function loadStaff() {
@@ -208,6 +236,7 @@ async function loadStaff() {
 
 function goTo(date: string) {
   selectedDate.value = date
+  search.value = ''
   closePanels()
   void load()
 }
@@ -223,6 +252,11 @@ function shiftDay(days: number) {
 function chooseStaff(id: string) {
   staffFilter.value = staffFilter.value === id ? '' : id
   closePanels()
+  void load()
+}
+
+function clearSearch() {
+  search.value = ''
   void load()
 }
 
@@ -346,6 +380,10 @@ onUnmounted(() => {
   if (clockHandle !== undefined) {
     window.clearInterval(clockHandle)
   }
+
+  if (searchHandle !== undefined) {
+    window.clearTimeout(searchHandle)
+  }
 })
 </script>
 
@@ -356,7 +394,7 @@ onUnmounted(() => {
         <p class="eyebrow">دفتر نوبت</p>
         <div class="page__title">
           <h1>نوبت‌های روز</h1>
-          <span :key="bookedCount" class="badge badge--count">{{ toPersianDigits(bookedCount) }} نوبت فعال</span>
+          <span :key="countLabel" class="badge badge--count">{{ countLabel }}</span>
         </div>
       </div>
 
@@ -400,6 +438,32 @@ onUnmounted(() => {
           </button>
         </li>
       </ul>
+
+      <div class="day-search">
+        <span class="day-search__icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" focusable="false">
+            <circle cx="6.4" cy="6.4" r="4.6" stroke="currentColor" stroke-width="1.5" />
+            <path d="M10 10l3.2 3.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+        </span>
+        <input
+          v-model="search"
+          class="field__control day-search__input"
+          type="search"
+          :placeholder="`جست‌وجوی بیمار در ${dayLabel(selectedDate)}`"
+          aria-label="جست‌وجوی بیمار با نام یا شماره"
+          @input="onSearchInput"
+        />
+        <button
+          v-if="search"
+          class="day-search__clear"
+          type="button"
+          aria-label="پاک‌کردن جست‌وجو"
+          @click="clearSearch"
+        >
+          ×
+        </button>
+      </div>
 
       <ul v-if="staff.length > 1" class="filters" aria-label="فیلتر پرسنل">
         <li>
@@ -590,10 +654,15 @@ onUnmounted(() => {
       <div class="day__empty-art" aria-hidden="true">
         <SlotField :rows="3" :cols="10" tone="light" sweep />
       </div>
-      <p class="empty__title">این روز نوبتی ندارد.</p>
-      <p v-if="staffFilter">با فیلتر پرسنل دیگری هم امتحان کنید.</p>
+      <p class="empty__title">
+        {{ search ? 'بیماری با این نام یا شماره در این روز نیست.' : 'این روز نوبتی ندارد.' }}
+      </p>
+      <p v-if="search">جست‌وجو را پاک کنید یا روز دیگری را امتحان کنید.</p>
+      <p v-else-if="staffFilter">با فیلتر پرسنل دیگری هم امتحان کنید.</p>
       <p v-else>بیمار با لینک مطب وقت می‌گیرد و همین‌جا دیده می‌شود.</p>
-      <button class="btn btn--ghost" type="button" @click="goToday">برو به امروز</button>
+      <button class="btn btn--ghost" type="button" @click="search ? clearSearch() : goToday()">
+        {{ search ? 'پاک‌کردن جست‌وجو' : 'برو به امروز' }}
+      </button>
     </div>
   </section>
 </template>
@@ -678,6 +747,56 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
+/* ---------- search ---------- */
+
+.day-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.day-search__icon {
+  position: absolute;
+  inset-inline-start: 13px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-faint);
+  pointer-events: none;
+}
+
+.day-search__input {
+  width: 100%;
+  padding-inline-start: 38px;
+  padding-inline-end: 38px;
+  background: var(--surface);
+}
+
+.day-search__input:focus {
+  transform: none;
+}
+
+.day-search__clear {
+  position: absolute;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease);
+}
+
+.day-search__clear:hover {
+  background: rgba(11, 31, 28, 0.06);
+  color: var(--ink);
+}
+
 .daybar__date {
   font-weight: 700;
   font-size: 1.02rem;
@@ -688,17 +807,24 @@ onUnmounted(() => {
 .rail {
   list-style: none;
   margin: 0;
-  padding: 0 0 var(--space-1);
+  padding: 0 2px var(--space-1);
   display: flex;
   gap: var(--space-2);
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+/* The day strip is swiped; a scrollbar under the chips reads as a bug. */
+.rail::-webkit-scrollbar {
+  display: none;
 }
 
 .rail__chip {
   display: grid;
   gap: 1px;
   min-width: 86px;
+  scroll-snap-align: start;
   padding: 7px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-input);
@@ -710,7 +836,9 @@ onUnmounted(() => {
     border-color var(--motion-fast) var(--ease),
     background-color var(--motion-fast) var(--ease),
     color var(--motion-fast) var(--ease);
-}@media (hover: hover) and (pointer: fine) {
+}
+
+@media (hover: hover) and (pointer: fine) {
   .rail__chip:hover {
     border-color: var(--line-strong);
     background: var(--surface-2);

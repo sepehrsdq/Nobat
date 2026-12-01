@@ -15,9 +15,10 @@ public static class AppointmentEndpoints
         group.MapGet("", async (
             DateOnly? date,
             Guid? staffId,
+            string? search,
             ListAppointmentsHandler handler,
             CancellationToken cancellationToken) =>
-            Results.Ok(await handler.HandleAsync(date, staffId, cancellationToken)));
+            Results.Ok(await handler.HandleAsync(date, staffId, search, cancellationToken)));
 
         group.MapPost("/{id:guid}/cancel", async (
             Guid id,

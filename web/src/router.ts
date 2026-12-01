@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage.vue'
 import PublicBookingPage from './pages/PublicBookingPage.vue'
 import ServicesPage from './pages/ServicesPage.vue'
 import StaffPage from './pages/StaffPage.vue'
+import TrackPage from './pages/TrackPage.vue'
 import WorkingHoursPage from './pages/WorkingHoursPage.vue'
 import { session } from './lib/auth'
 
@@ -14,6 +15,12 @@ export const router = createRouter({
     { path: '/', redirect: '/panel/appointments' },
     { path: '/login', name: 'login', component: LoginPage, meta: { public: true } },
     { path: '/b/:slug', name: 'booking', component: PublicBookingPage, meta: { public: true } },
+    {
+      path: '/b/:slug/track',
+      name: 'track',
+      component: TrackPage,
+      meta: { public: true },
+    },
     {
       path: '/panel',
       component: PanelLayout,

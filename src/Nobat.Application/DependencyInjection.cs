@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<GetPublicSlotsHandler>();
         services.AddScoped<RequestOtpHandler>();
         services.AddScoped<BookAppointmentHandler>();
+        services.AddScoped<TrackAppointmentHandler>();
 
         services.AddScoped<ListAppointmentsHandler>();
         services.AddScoped<CancelAppointmentHandler>();

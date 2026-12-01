@@ -40,3 +40,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   return (await response.json()) as T
 }
+
+/** Most ProblemDetails "type" values look like "appointment.slot_taken"; this reads the tail. */
+export function problemTail(type: string | undefined): string {
+  return (type ?? '').split('.').pop() ?? ''
+}

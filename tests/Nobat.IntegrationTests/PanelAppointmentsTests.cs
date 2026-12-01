@@ -244,6 +244,79 @@ public sealed class PanelAppointmentsTests
         (await response.Content.ReadFromJsonAsync<ProblemDetails>())!.Type.ShouldBe("appointment.not_reschedulable");
     }
 
+    [Fact]
+    public async Task Search_ByPatientName_FiltersTheDay()
+    {
+        using var clinic = await ClinicAsync();
+        await SeedAsync(clinic, 9, 0, "مریم احمدی");
+        await SeedAsync(clinic, 10, 0, "حسن کریمی");
+
+        var day = await GetDayAsync(clinic.Client, clinic.Date, search: "مریم");
+
+        day.Items.ShouldHaveSingleItem();
+        day.Items[0].PatientName.ShouldBe("مریم احمدی");
+    }
+
+    [Fact]
+    public async Task Search_ByLatinPhoneDigits_FindsTheRow()
+    {
+        using var clinic = await ClinicAsync();
+        await SeedAsync(clinic, 9, 0, "مریم احمدی");
+
+        var day = await GetDayAsync(clinic.Client, clinic.Date, search: "09121234567");
+
+        day.Items.ShouldHaveSingleItem();
+    }
+
+    /// <summary>Patients type Persian digits; the row stores Latin ones.</summary>
+    [Fact]
+    public async Task Search_WithPersianDigits_MatchesTheLatinStoredPhone()
+    {
+        using var clinic = await ClinicAsync();
+        await SeedAsync(clinic, 9, 0, "مریم احمدی");
+
+        var day = await GetDayAsync(clinic.Client, clinic.Date, search: "۰۹۱۲۱۲۳۴۵۶۷");
+
+        day.Items.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Search_WithNoMatch_ReturnsAnEmptyDayButEchoesTheDate()
+    {
+        using var clinic = await ClinicAsync();
+        await SeedAsync(clinic, 9, 0, "مریم احمدی");
+
+        var day = await GetDayAsync(clinic.Client, clinic.Date, search: "کسی-که-نیست");
+
+        day.Items.ShouldBeEmpty();
+        day.Date.ShouldBe(clinic.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task Search_CombinedWithStaffFilter_AppliesBoth()
+    {
+        using var clinic = await ClinicAsync();
+        await SeedAsync(clinic, 9, 0, "مریم احمدی");
+
+        var day = await GetDayAsync(clinic.Client, clinic.Date, staffId: clinic.StaffId, search: "مریم");
+
+        day.Items.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Search_CancelledRows_AreStillFindable()
+    {
+        using var clinic = await ClinicAsync();
+        var appointment = await SeedAsync(clinic, 9, 0, "مریم احمدی");
+        (await clinic.Client.PostAsJsonAsync($"/api/appointments/{appointment}/cancel", new { }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var day = await GetDayAsync(clinic.Client, clinic.Date, search: "مریم");
+
+        day.Items.ShouldHaveSingleItem();
+        day.Items[0].Status.ShouldBe("Cancelled");
+    }
+
     private async Task<Clinic> ClinicAsync()
     {
         var factory = new NobatApiFactory(_database.ConnectionString);
@@ -325,11 +398,28 @@ public sealed class PanelAppointmentsTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
-    private static async Task<DayResponse> GetDayAsync(HttpClient client, DateOnly? date)
+    private static async Task<DayResponse> GetDayAsync(HttpClient client, DateOnly? date, Guid? staffId = null, string? search = null)
     {
-        var url = date is null
+        var parameters = new List<string>();
+
+        if (date is not null)
+        {
+            parameters.Add($"date={date:yyyy-MM-dd}");
+        }
+
+        if (staffId is not null)
+        {
+            parameters.Add($"staffId={staffId}");
+        }
+
+        if (!string.IsNullOrEmpty(search))
+        {
+            parameters.Add($"search={Uri.EscapeDataString(search)}");
+        }
+
+        var url = parameters.Count == 0
             ? "/api/appointments"
-            : $"/api/appointments?date={date:yyyy-MM-dd}";
+            : "/api/appointments?" + string.Join("&", parameters);
 
         var day = await client.GetFromJsonAsync<DayResponse>(url);
 
